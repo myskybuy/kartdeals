@@ -5,6 +5,8 @@ export interface SessionData {
   userId?: number;
   isAdmin?: boolean;
   pendingOtpEmail?: string;
+  /** Signup waiting for its email OTP. The account is created only after the code is verified. */
+  pendingSignup?: { name: string; email: string; passwordHash: string; expiresAt: number };
 }
 
 const useSecureCookie =

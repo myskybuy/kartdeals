@@ -23,6 +23,7 @@ export default function AccountPage() {
   const [otp, setOtp] = useState("");
   const [otpEmail, setOtpEmail] = useState("");
   const [otpNotice, setOtpNotice] = useState("");
+  const [otpPurpose, setOtpPurpose] = useState<"login" | "signup">("login");
   const [loginError, setLoginError] = useState("");
   const [signupError, setSignupError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -53,6 +54,7 @@ export default function AccountPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (data.success && (data.otpRequired || data.needsOtp)) {
+        setOtpPurpose("login");
         setOtpEmail(data.email || loginEmail.trim().toLowerCase());
         setOtp("");
         setResendIn(60);
@@ -83,12 +85,12 @@ export default function AccountPage() {
         ...AUTH_FETCH,
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: otpEmail, purpose: "login", code: otp }),
+        body: JSON.stringify({ email: otpEmail, purpose: otpPurpose, code: otp }),
       });
       const data = await res.json().catch(() => ({}));
       if (data.success) {
         if (data.user) setUser(data.user);
-        toast.success("Logged in successfully");
+        toast.success(otpPurpose === "signup" ? "Account created — you're logged in" : "Logged in successfully");
         window.location.assign("/profile");
         return;
       }
@@ -109,7 +111,7 @@ export default function AccountPage() {
         ...AUTH_FETCH,
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: otpEmail, purpose: "login" }),
+        body: JSON.stringify({ email: otpEmail, purpose: otpPurpose }),
       });
       const data = await res.json().catch(() => ({}));
       if (data.success) {
@@ -143,10 +145,20 @@ export default function AccountPage() {
         body: JSON.stringify({ name: signupName, email: signupEmail, password: signupPassword }),
       });
       const data = await res.json().catch(() => ({}));
-      if (data.success && data.user) {
-        setUser(data.user);
-        toast.success("Account created — you're logged in");
-        window.location.assign("/profile");
+      if (data.success && (data.otpRequired || data.needsOtp)) {
+        setOtpPurpose("signup");
+        setOtpEmail(data.email || signupEmail.trim().toLowerCase());
+        setOtp("");
+        setResendIn(60);
+        setLoginError("");
+        if (data.emailSent === false && data.warning) {
+          setOtpNotice(data.warning);
+          toast.warning(data.warning);
+        } else {
+          setOtpNotice(`We've sent a 6-digit OTP to ${data.email || signupEmail}. Enter it below to create your account.`);
+          toast.success("OTP sent to your email");
+        }
+        setStep("otp");
         return;
       }
       const msg = data.error || "Sign up failed";
@@ -189,7 +201,7 @@ export default function AccountPage() {
           <div className="auth-panel">
             {step === "otp" ? (
               <div className="auth-panel-body">
-                <h2>Verify it&apos;s you</h2>
+                <h2>{otpPurpose === "signup" ? "Verify your email" : <>Verify it&apos;s you</>}</h2>
                 <p className="auth-panel-lead">{otpNotice}</p>
                 <div className="form-group">
                   <label>Enter OTP</label>
@@ -204,7 +216,7 @@ export default function AccountPage() {
                   />
                 </div>
                 <button className="btn btn-accent auth-submit" onClick={doVerifyOtp} disabled={loading || otp.length !== 6}>
-                  {loading ? "Verifying…" : "Verify & Log in"}
+                  {loading ? "Verifying…" : otpPurpose === "signup" ? "Verify & Create account" : "Verify & Log in"}
                 </button>
                 {loginError ? <p className="account-error">{loginError}</p> : null}
                 <p className="account-note">
@@ -223,7 +235,7 @@ export default function AccountPage() {
                       setLoginError("");
                     }}
                   >
-                    ← Back to login
+                    {otpPurpose === "signup" ? "← Back to sign up" : "← Back to login"}
                   </button>
                 </p>
               </div>
@@ -292,6 +304,7 @@ export default function AccountPage() {
                         <button className="btn btn-accent auth-submit" onClick={doSignup} disabled={loading}>
                           {loading ? "Please wait…" : "Create account"}
                         </button>
+                        <p className="account-note">We&apos;ll email a one-time code to verify your email.</p>
                         {signupError ? <p className="account-error">{signupError}</p> : null}
                       </div>
                     )}

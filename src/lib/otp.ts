@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/db";
-import { sendLoginOtpEmail, sendPasswordResetEmail } from "@/lib/email";
+import { sendLoginOtpEmail, sendPasswordResetEmail, sendSignupOtpEmail } from "@/lib/email";
 
 export type OtpPurpose = "signup" | "login" | "reset";
 
@@ -51,7 +51,11 @@ export async function issueOtp(email: string, purpose: OtpPurpose) {
   });
 
   const mail =
-    purpose === "reset" ? await sendPasswordResetEmail(cleanEmail, code) : await sendLoginOtpEmail(cleanEmail, code);
+    purpose === "reset"
+      ? await sendPasswordResetEmail(cleanEmail, code)
+      : purpose === "signup"
+        ? await sendSignupOtpEmail(cleanEmail, code)
+        : await sendLoginOtpEmail(cleanEmail, code);
   if (!mail.sent) {
     if (mail.codeForDev) {
       return { ok: true as const, codeForDev: mail.codeForDev, warning: mail.error };

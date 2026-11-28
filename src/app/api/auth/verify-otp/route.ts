@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { sendWelcomeEmail } from "@/lib/email";
 import { consumeOtp, type OtpPurpose } from "@/lib/otp";
 import { publicUser } from "@/lib/password";
 import { getSession } from "@/lib/session";
@@ -21,18 +22,39 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Email and OTP are required" }, { status: 400 });
     }
 
+    const session = await getSession();
+    const pending = session.pendingSignup;
+    if (otpPurpose === "signup" && (!pending || pending.email !== cleanEmail || pending.expiresAt < Date.now())) {
+      return NextResponse.json({ error: "Your signup session expired. Please fill the signup form again." }, { status: 400 });
+    }
+
     const result = await consumeOtp(cleanEmail, otpPurpose, String(code));
     if (!result.ok) {
       console.warn("[auth/verify-otp]", result.reason, cleanEmail);
-      return NextResponse.json({ error: CONSUME_ERRORS[result.reason], reason: result.reason }, { status: 400 });
+      const msg =
+        otpPurpose === "signup" && result.reason === "not_found"
+          ? "No OTP found. Please request a new code"
+          : CONSUME_ERRORS[result.reason];
+      return NextResponse.json({ error: msg, reason: result.reason }, { status: 400 });
     }
 
-    const user = await prisma.user.findUnique({ where: { email: cleanEmail } });
+    let user = await prisma.user.findUnique({ where: { email: cleanEmail } });
+    if (otpPurpose === "signup") {
+      if (user) {
+        session.pendingSignup = undefined;
+        await session.save();
+        return NextResponse.json({ error: "An account already exists with this email. Please log in." }, { status: 409 });
+      }
+      user = await prisma.user.create({
+        data: { name: pending!.name, email: cleanEmail, passwordHash: pending!.passwordHash },
+      });
+      session.pendingSignup = undefined;
+      sendWelcomeEmail(user).catch((e) => console.error("[auth/verify-otp] welcome email", e));
+    }
     if (!user) {
       return NextResponse.json({ error: "Account not found" }, { status: 404 });
     }
 
-    const session = await getSession();
     session.userId = user.id;
     session.pendingOtpEmail = undefined;
     await session.save();

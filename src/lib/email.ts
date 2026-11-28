@@ -66,14 +66,18 @@ export async function sendPasswordResetEmail(to: string, code: string): Promise<
   return sendOtpEmail(to, code, "reset");
 }
 
+export async function sendSignupOtpEmail(to: string, code: string): Promise<OtpEmailResult> {
+  return sendOtpEmail(to, code, "signup");
+}
+
 async function sendOtpEmail(
   to: string,
   code: string,
-  kind: "login" | "reset",
+  kind: "login" | "reset" | "signup",
 ): Promise<OtpEmailResult> {
   if (!to) return { sent: false, error: "Email address is missing." };
 
-  const label = kind === "reset" ? "password reset" : "login";
+  const label = kind === "reset" ? "password reset" : kind === "signup" ? "signup" : "login";
 
   if (!transporter) {
     console.log(`[kartdeals] EMAIL_ENABLED is false — ${label} OTP for ${to} is: ${code}`);
@@ -92,19 +96,19 @@ async function sendOtpEmail(
   }
 
   try {
-    const isReset = kind === "reset";
+    const text = {
+      reset: { subject: `${code} is your Kartdeals password reset code`, heading: "Reset your password", body: "Use the code below to reset your Kartdeals account password." },
+      signup: { subject: `${code} is your Kartdeals signup code`, heading: "Verify your email", body: "Use the code below to verify your email and create your Kartdeals account." },
+      login: { subject: `${code} is your Kartdeals login OTP`, heading: "Verify it's you", body: "Use the OTP below to log in to your Kartdeals account." },
+    }[kind];
     await transporter.sendMail({
       from: `"Kartdeals" <${EMAIL_USER}>`,
       to,
-      subject: isReset ? `${code} is your Kartdeals password reset code` : `${code} is your Kartdeals login OTP`,
+      subject: text.subject,
       html: `
         <div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:0 auto;">
-          <h2 style="color:#0f766e;">${isReset ? "Reset your password" : "Verify it's you"}</h2>
-          <p>${
-            isReset
-              ? "Use the code below to reset your Kartdeals account password."
-              : "Use the OTP below to log in to your Kartdeals account."
-          }</p>
+          <h2 style="color:#0f766e;">${text.heading}</h2>
+          <p>${text.body}</p>
           <p style="font-size:32px;font-weight:800;letter-spacing:6px;margin:20px 0;">${code}</p>
           <p style="color:#64748b;font-size:13px;">This code is valid for 10 minutes. Don't share it with anyone.</p>
         </div>

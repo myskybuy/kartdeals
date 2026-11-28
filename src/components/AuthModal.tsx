@@ -31,6 +31,7 @@ export default function AuthModal({
   const [signupPassword, setSignupPassword] = useState("");
   const [otp, setOtp] = useState("");
   const [otpEmail, setOtpEmail] = useState("");
+  const [otpPurpose, setOtpPurpose] = useState<"login" | "signup">("login");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
@@ -69,6 +70,7 @@ export default function AuthModal({
       });
       const data = await res.json().catch(() => ({}));
       if (data.success && (data.otpRequired || data.needsOtp)) {
+        setOtpPurpose("login");
         setOtpEmail(data.email || loginEmail.trim().toLowerCase());
         setOtp("");
         setResendIn(60);
@@ -100,12 +102,12 @@ export default function AuthModal({
         ...AUTH_FETCH,
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: otpEmail, purpose: "login", code: otp }),
+        body: JSON.stringify({ email: otpEmail, purpose: otpPurpose, code: otp }),
       });
       const data = await res.json().catch(() => ({}));
       if (data.success && data.user) {
         setUser(data.user);
-        toast.success(`Welcome back, ${data.user.name.split(" ")[0]}!`);
+        toast.success(otpPurpose === "signup" ? "Account created — you're logged in" : `Welcome back, ${data.user.name.split(" ")[0]}!`);
         onSuccess(data.user);
         resetToForm();
       } else {
@@ -128,7 +130,7 @@ export default function AuthModal({
         ...AUTH_FETCH,
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: otpEmail, purpose: "login" }),
+        body: JSON.stringify({ email: otpEmail, purpose: otpPurpose }),
       });
       const data = await res.json().catch(() => ({}));
       if (data.success) {
@@ -163,10 +165,19 @@ export default function AuthModal({
         body: JSON.stringify({ name: signupName, email: signupEmail, password: signupPassword }),
       });
       const data = await res.json().catch(() => ({}));
-      if (data.success && data.user) {
-        setUser(data.user);
-        toast.success("Account created — you're logged in");
-        onSuccess(data.user);
+      if (data.success && (data.otpRequired || data.needsOtp)) {
+        setOtpPurpose("signup");
+        setOtpEmail(data.email || signupEmail.trim().toLowerCase());
+        setOtp("");
+        setResendIn(60);
+        setStep("otp");
+        if (data.emailSent === false && data.warning) {
+          setNotice(data.warning);
+          toast.warning(data.warning);
+        } else {
+          setNotice(`We've sent a 6-digit OTP to ${data.email || signupEmail}. Enter it below to create your account.`);
+          toast.success("OTP sent to your email");
+        }
       } else {
         const msg = data.error || "Sign up failed";
         setError(msg);
@@ -206,7 +217,7 @@ export default function AuthModal({
                 />
               </div>
               <button className="btn btn-accent auth-submit" type="submit" disabled={loading || otp.length !== 6}>
-                {loading ? "Verifying…" : "Verify & Log in"}
+                {loading ? "Verifying…" : otpPurpose === "signup" ? "Verify & Create account" : "Verify & Log in"}
               </button>
             </form>
             <p className="account-note">
@@ -217,7 +228,7 @@ export default function AuthModal({
             </p>
             <p className="account-note">
               <button type="button" className="auth-modal-link" onClick={resetToForm}>
-                ← Back to login
+                {otpPurpose === "signup" ? "← Back to sign up" : "← Back to login"}
               </button>
             </p>
             {error ? <p className="auth-modal-error">{error}</p> : null}
@@ -306,6 +317,7 @@ export default function AuthModal({
                     <button className="btn btn-accent auth-submit" type="submit" disabled={loading}>
                       {loading ? "Please wait…" : "Create account"}
                     </button>
+                    <p className="account-note">We&apos;ll email a one-time code to verify your email.</p>
                   </form>
                 )}
                 {error ? <p className="auth-modal-error">{error}</p> : null}
